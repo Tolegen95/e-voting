@@ -1,0 +1,28 @@
+<!-- templates/base.html -->
+<html>
+  <head>
+    <meta charset="UTF-8">
+    <title>{{ title if title else "Blockchain E-Voting" }}</title>
+  </head>
+  <body>
+    <center><h2><a href="/">{{ title if title else "Blockchain E-Voting" }}</a></h2></center>
+    <hr>
+
+    <!-- Flash消息，显示提交成功/失败等 -->
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <center>
+          {% for category, message in messages %}
+            {% if category == 'error' %}
+              <p style="color: red;">{{ message }}</p>
+            {% else %}
+              <p style="color: blue;">{{ message }}</p>
+            {% endif %}
+          {% endfor %}
+        </center>
+      {% endif %}
+    {% endwith %}
+
+    {% block content %}{% endblock %}
+  </body>
+</html>

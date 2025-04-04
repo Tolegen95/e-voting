@@ -1,0 +1,14 @@
+<!-- templates/register.html -->
+{% extends "base.html" %}
+{% block content %}
+
+<h1>Register</h1>
+<form method="POST" action="/register">
+  <p>Voter ID: <input type="text" name="voter_id" required></p>
+  <p>Password: <input type="password" name="password" required></p>
+  <input type="submit" value="Register">
+</form>
+
+<p>完成注册后，可前往 <a href="/enroll_face">人脸录入</a> 录入人脸，或直接 <a href="/login">登录</a></p>
+
+{% endblock %}

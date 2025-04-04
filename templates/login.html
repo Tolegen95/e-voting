@@ -1,0 +1,100 @@
+<!-- templates/login.html -->
+{% extends "base.html" %}
+{% block content %}
+
+<h1>Login</h1>
+<p>如果需要防伪检测，可先打开摄像头拍照调用/spoof_check，再点登陆。</p>
+
+<label>Voter ID:</label>
+<input type="text" id="voter_id">
+<br>
+<label>Password:</label>
+<input type="password" id="password">
+<br><br>
+
+<button id="loginBtn">Login</button>
+
+<hr>
+<!-- 示例: 加摄像头并做spoof_check -->
+<button id="startCamBtn">Open Camera</button>
+<video id="video" width="320" height="240" autoplay muted></video>
+<button id="checkSpoofBtn">Capture & SpoofCheck</button>
+<canvas id="canvas" width="320" height="240" style="display:none;"></canvas>
+
+<script>
+  let isFake = null;
+
+  document.getElementById('loginBtn').addEventListener('click', async ()=>{
+    // 如果想强制必须先做假脸检测:
+    // if(isFake === null){
+    //   alert("Please do SpoofCheck first!");
+    //   return;
+    // }
+    // if(isFake){
+    //   alert("Detected fake face, login blocked!");
+    //   return;
+    // }
+
+    const voter_id = document.getElementById('voter_id').value.trim();
+    const pwd = document.getElementById('password').value;
+    if(!voter_id || !pwd){
+      alert("Please fill in voter_id and password");
+      return;
+    }
+
+    let formData = new FormData();
+    formData.append("voter_id", voter_id);
+    formData.append("password", pwd);
+    try{
+      let resp = await fetch("/login_check", {method:"POST", body:formData});
+      if(!resp.ok){
+        throw new Error(await resp.text());
+      }
+      alert("Login success!");
+      // 后续可跳转: window.location.href = "/";
+    }catch(e){
+      alert("Login fail: " + e.message);
+    }
+  });
+
+  // -- 下面是示例摄像头 & 假脸检测 --
+  document.getElementById('startCamBtn').addEventListener('click', async ()=>{
+    try {
+      let stream = await navigator.mediaDevices.getUserMedia({video:true});
+      document.getElementById('video').srcObject = stream;
+    } catch(e){
+      alert("Cannot open camera: " + e);
+    }
+  });
+
+  document.getElementById('checkSpoofBtn').addEventListener('click', ()=>{
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(video,0,0,canvas.width,canvas.height);
+    canvas.toBlob(async blob=>{
+      if(!blob){
+        alert("Failed to get image from camera");
+        return;
+      }
+      let fd = new FormData();
+      fd.append("file", blob, "snapshot.jpg");
+      let resp = await fetch("/spoof_check", {method:"POST", body:fd});
+      if(!resp.ok){
+        alert("Spoof check request failed");
+        return;
+      }
+      let data = await resp.json();
+      console.log(data);
+      if(data.is_fake){
+        isFake = true;
+        alert(`Fake face detected! fake_score=${data.fake_score}, real_score=${data.real_score}`);
+      } else{
+        isFake = false;
+        alert(`Looks real. fake_score=${data.fake_score}, real_score=${data.real_score}`);
+      }
+    }, 'image/jpeg');
+  });
+</script>
+
+{% endblock %}

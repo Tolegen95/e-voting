@@ -1,0 +1,107 @@
+<!-- templates/face_enroll.html -->
+{% extends "base.html" %}
+{% block content %}
+
+<h1>Face Enrollment</h1>
+<p>请输入 Voter ID，打开摄像头，采集多帧人脸，然后提交到后端。</p>
+
+<label>Voter ID:</label>
+<input type="text" id="voterIdInput">
+<br>
+<button id="startBtn">开始摄像头</button>
+<button id="captureBtn">采集人脸</button>
+<button id="submitBtn">提交到后端</button>
+
+<br><br>
+<video id="video" width="480" height="360" autoplay muted></video>
+
+<!-- face-api.js CDN -->
+<script src="https://unpkg.com/face-api.js@0.22.2/dist/face-api.js"></script>
+
+<script>
+  let descriptors = [];
+
+  async function loadModels(){
+    const MODEL_URL = 'https://unpkg.com/face-api.js@0.22.2/dist/weights';
+    await faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL);
+    await faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL);
+    await faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL);
+    console.log("face-api models loaded");
+  }
+
+  async function startCamera(){
+    try{
+      let stream = await navigator.mediaDevices.getUserMedia({video:true});
+      document.getElementById('video').srcObject = stream;
+    }catch(e){
+      alert("Cannot open camera: " + e);
+    }
+  }
+
+  async function captureFace(){
+    let video = document.getElementById('video');
+    let detections = await faceapi
+      .detectAllFaces(video, new faceapi.TinyFaceDetectorOptions())
+      .withFaceLandmarks()
+      .withFaceDescriptors();
+    if(detections.length>0){
+      descriptors.push(Array.from(detections[0].descriptor));
+      alert("Captured one face descriptor");
+    } else {
+      alert("No face detected in current frame");
+    }
+  }
+
+  function computeAverageEmbedding(arrayOfDescriptors){
+    if(arrayOfDescriptors.length===0)return [];
+    let dim = arrayOfDescriptors[0].length;
+    let sum = new Array(dim).fill(0);
+    for(let desc of arrayOfDescriptors){
+      for(let i=0;i<dim;i++){
+        sum[i]+=desc[i];
+      }
+    }
+    for(let i=0;i<dim;i++){
+      sum[i]/=arrayOfDescriptors.length;
+    }
+    return sum;
+  }
+
+  document.getElementById('startBtn').addEventListener('click', async ()=>{
+    await loadModels();
+    await startCamera();
+  });
+
+  document.getElementById('captureBtn').addEventListener('click', async ()=>{
+    await captureFace();
+  });
+
+  document.getElementById('submitBtn').addEventListener('click', async ()=>{
+    if(descriptors.length===0){
+      alert("Please capture at least one face");
+      return;
+    }
+    let voterId = document.getElementById('voterIdInput').value.trim();
+    if(!voterId){
+      alert("Enter Voter ID first");
+      return;
+    }
+    let avgEmb = computeAverageEmbedding(descriptors);
+    try{
+      let resp = await fetch("/enroll_face", {
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({voter_id:voterId, embedding:avgEmb})
+      });
+      if(!resp.ok){
+        throw new Error(await resp.text());
+      }
+      let data = await resp.json();
+      alert("Enroll success: " + JSON.stringify(data));
+    }catch(e){
+      alert("Submit failed: " + e);
+    }
+  });
+</script>
+
+{% endblock %}
